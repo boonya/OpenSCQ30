@@ -27,7 +27,6 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.RadioButton
-import androidx.glance.appwidget.RadioButtonDefaults
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -263,11 +262,7 @@ private fun AmbientSoundMode(
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
         ),
-        // Glance's radio tint does not accept resource-backed providers (system colors).
-        colors = RadioButtonDefaults.colors(
-            checkedColor = GlanceTheme.colors.onPrimaryContainer.getColor(context),
-            uncheckedColor = GlanceTheme.colors.onSurfaceVariant.getColor(context),
-        ),
+        // The default radio tint uses day/night-aware resources with system colors.
         maxLines = 3,
     )
 }
