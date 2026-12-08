@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_app_name" translatable="false">OpenSCQ30 Preview</string>
+    <color name="preview_launcher_background">#583D86</color>
+</resources>
