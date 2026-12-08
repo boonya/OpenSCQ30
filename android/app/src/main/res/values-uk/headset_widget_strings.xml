@@ -8,6 +8,7 @@
     <string name="headset_widget_connection_failed">Не вдалося підключити навушники</string>
     <string name="headset_widget_mode_failed">Не вдалося змінити режим</string>
     <string name="headset_widget_mode_selected">%1$s, вибрано</string>
+    <string name="headset_widget_mode_not_selected">%1$s, не вибрано</string>
     <string name="headset_widget_manage">Керувати</string>
     <string name="headset_widget_multipoint_unavailable">Multipoint більше недоступний для цих навушників.</string>
     <string name="headset_widget_multipoint_off">Multipoint вимкнено</string>

@@ -8,6 +8,7 @@
     <string name="headset_widget_connection_failed">Could not connect headphones</string>
     <string name="headset_widget_mode_failed">Could not change mode</string>
     <string name="headset_widget_mode_selected">%1$s, selected</string>
+    <string name="headset_widget_mode_not_selected">%1$s, not selected</string>
     <string name="headset_widget_manage">Manage</string>
     <string name="headset_widget_multipoint_unavailable">Multipoint is no longer available for these headphones.</string>
     <string name="headset_widget_multipoint_off">Multipoint is off</string>

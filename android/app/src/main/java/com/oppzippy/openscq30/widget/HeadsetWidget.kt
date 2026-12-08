@@ -2,14 +2,12 @@ package com.oppzippy.openscq30.widget
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.os.Build
-import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.Button
@@ -25,8 +23,10 @@ import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
+import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.RadioButton
+import androidx.glance.appwidget.RadioButtonDefaults
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -158,27 +158,39 @@ private fun ConnectedHeadset(connection: HeadsetWidgetConnection.Connected, noti
     val context = LocalContext.current
     val size = LocalSize.current
     val fontScale = context.resources.configuration.fontScale
-    val stackedModes = fontScale > 1.25f || modesNeedMoreWidth(context, size.width.value, connection.controls.modes)
+    val modes = connection.controls.modes
+    val stackedModes = modes.any { soundModeIcon(it.id) == null } || size.width.value < 24 + modes.size * 48
     val showSourceNames = size.width >= 270.dp && fontScale <= 1.25f
-    val scroll = stackedModes || size.height < 126.dp
-    val comfortable = size.width >= 270.dp && size.height >= 178.dp && fontScale <= 1.15f && !scroll
-    val sectionGap = if (comfortable) 8.dp else 3.dp
+    val scroll = stackedModes || size.height < 192.dp || fontScale > 1.25f
+    val comfortable = size.height >= 208.dp && !scroll
+    val sectionGap = if (comfortable) 8.dp else 4.dp
     val content: @Composable () -> Unit = {
         val layout = if (scroll) GlanceModifier.fillMaxWidth() else GlanceModifier.fillMaxSize()
         Column(layout.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val modeFailed = notice == HeadsetWidgetNotice.ModeFailed
-            Text(
-                if (modeFailed) context.getString(R.string.headset_widget_mode_failed) else connection.name,
-                style = TextStyle(
-                    color = if (modeFailed) GlanceTheme.colors.error else GlanceTheme.colors.onSurface,
-                    fontSize = if (comfortable) 16.sp else 14.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = if (modeFailed && stackedModes) 2 else 1,
-            )
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (modeFailed) context.getString(R.string.headset_widget_mode_failed) else connection.name,
+                    modifier = GlanceModifier.defaultWeight(),
+                    style = TextStyle(
+                        color = if (modeFailed) GlanceTheme.colors.error else GlanceTheme.colors.onSurface,
+                        fontSize = if (comfortable) 17.sp else 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = if (modeFailed) 2 else 1,
+                )
+                if (!modeFailed) {
+                    Spacer(GlanceModifier.width(6.dp))
+                    Box(
+                        GlanceModifier.size(6.dp)
+                            .cornerRadius(3.dp)
+                            .background(GlanceTheme.colors.primary),
+                    ) {}
+                }
+            }
             if (connection.controls.modes.isNotEmpty()) {
                 Spacer(GlanceModifier.height(sectionGap))
-                AmbientSoundModes(connection, stackedModes, comfortable)
+                AmbientSoundModes(connection, stackedModes)
             }
             if (connection.controls.batteries.isNotEmpty()) {
                 Spacer(GlanceModifier.height(sectionGap))
@@ -190,7 +202,8 @@ private fun ConnectedHeadset(connection: HeadsetWidgetConnection.Connected, noti
             }
             connection.controls.multipoint?.let { multipoint ->
                 Spacer(GlanceModifier.height(sectionGap))
-                MultipointStatus(multipoint, connection.id, showSourceNames, comfortable)
+                Box(GlanceModifier.fillMaxWidth().height(1.dp).background(GlanceTheme.colors.surfaceVariant)) {}
+                MultipointStatus(multipoint, connection.id, showSourceNames)
             }
         }
     }
@@ -201,31 +214,28 @@ private fun ConnectedHeadset(connection: HeadsetWidgetConnection.Connected, noti
     }
 }
 
-private fun modesNeedMoreWidth(context: Context, widthDp: Float, modes: List<HeadsetWidgetMode>): Boolean {
-    if (modes.isEmpty()) return false
-    if (modes.size > 3) return true
-    val metrics = context.resources.displayMetrics
-    val paint = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, metrics) }
-    // Reserve room for widget padding, gaps between buttons, and the native radio glyph.
-    val labelWidth = ((widthDp - 24 - (modes.size - 1) * 4) / modes.size - 36) * metrics.density
-    return modes.any { paint.measureText(it.label) > labelWidth * 2.7f }
+private fun soundModeIcon(id: String): Int? = when (id) {
+    "NoiseCanceling" -> R.drawable.widget_mode_noise_canceling
+    "Transparency" -> R.drawable.widget_mode_transparency
+    "Normal" -> R.drawable.widget_mode_normal
+    else -> null
 }
 
 @Composable
-private fun AmbientSoundModes(connection: HeadsetWidgetConnection.Connected, stacked: Boolean, comfortable: Boolean) {
+private fun AmbientSoundModes(connection: HeadsetWidgetConnection.Connected, stacked: Boolean) {
     val modes = connection.controls.modes
-    val modifier = GlanceModifier.fillMaxWidth().selectableGroup()
+    val modifier = GlanceModifier.fillMaxWidth()
+        .selectableGroup()
+        .cornerRadius(16.dp)
+        .background(GlanceTheme.colors.surfaceVariant)
+        .padding(3.dp)
     if (stacked) {
         Column(modifier) {
             modes.forEach { mode -> AmbientSoundMode(connection, mode, GlanceModifier.fillMaxWidth()) }
         }
     } else {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            modes.forEachIndexed { index, mode ->
-                if (index > 0) Spacer(GlanceModifier.width(4.dp))
-                val button = GlanceModifier.defaultWeight()
-                AmbientSoundMode(connection, mode, if (comfortable) button.height(48.dp) else button)
-            }
+            modes.forEach { mode -> AmbientSoundMode(connection, mode, GlanceModifier.defaultWeight()) }
         }
     }
 }
@@ -238,33 +248,52 @@ private fun AmbientSoundMode(
 ) {
     val context = LocalContext.current
     val selected = mode.id == connection.selectedMode
-    val accessibleModifier = if (selected && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-        // Glance represents radio buttons with an icon and text on older Android versions.
-        val selectedLabel = context.getString(R.string.headset_widget_mode_selected, mode.label)
-        modifier.semantics { contentDescription = selectedLabel }
+    val icon = soundModeIcon(mode.id)
+    val foreground = if (selected) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant
+    val background = if (selected) {
+        modifier.cornerRadius(13.dp).background(GlanceTheme.colors.primaryContainer)
     } else {
         modifier
     }
-    RadioButton(
-        checked = selected,
-        onClick = actionRunCallback<SelectHeadsetWidgetMode>(
-            actionParametersOf(
-                SelectHeadsetWidgetMode.connectionIdKey to connection.id,
-                SelectHeadsetWidgetMode.modeKey to mode.id,
-            ),
+    val label = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> mode.label
+        selected -> context.getString(R.string.headset_widget_mode_selected, mode.label)
+        else -> context.getString(R.string.headset_widget_mode_not_selected, mode.label)
+    }
+    val action = actionRunCallback<SelectHeadsetWidgetMode>(
+        actionParametersOf(
+            SelectHeadsetWidgetMode.connectionIdKey to connection.id,
+            SelectHeadsetWidgetMode.modeKey to mode.id,
         ),
-        modifier = accessibleModifier
-            .cornerRadius(12.dp)
-            .background(if (selected) GlanceTheme.colors.primaryContainer else GlanceTheme.colors.surfaceVariant),
-        text = mode.label,
-        style = TextStyle(
-            color = if (selected) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-        ),
-        // The default radio tint uses day/night-aware resources with system colors.
-        maxLines = 3,
     )
+    if (icon == null) {
+        // A model-specific mode must remain identifiable even when it has no dedicated asset.
+        RadioButton(
+            checked = selected,
+            onClick = action,
+            modifier = background.semantics { contentDescription = label },
+            text = mode.label,
+            style = TextStyle(color = foreground, fontSize = 12.sp),
+            colors = RadioButtonDefaults.colors(Color.Transparent, Color.Transparent),
+        )
+    } else {
+        Box(background.height(48.dp), contentAlignment = Alignment.Center) {
+            Image(
+                provider = ImageProvider(icon),
+                contentDescription = null,
+                modifier = GlanceModifier.size(26.dp),
+                colorFilter = ColorFilter.tint(foreground),
+            )
+            // Keep the focusable, checkable control and its action; only hide the stock glyph.
+            // Exactly one segment's checked state comes from the widget's existing mode selection.
+            RadioButton(
+                checked = selected,
+                onClick = action,
+                modifier = GlanceModifier.fillMaxSize().semantics { contentDescription = label },
+                colors = RadioButtonDefaults.colors(Color.Transparent, Color.Transparent),
+            )
+        }
+    }
 }
 
 @Composable
@@ -290,82 +319,104 @@ private fun BatteryIndicator(battery: HeadsetWidgetBattery, modifier: GlanceModi
         description
     }
     val color = GlanceTheme.colors.onSurfaceVariant
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (level != null) {
+    val glyphHeight = if (comfortable) 38.dp else 30.dp
+    val glyphWidth = if (comfortable) 50.dp else 40.dp
+    val outline = remember(battery.kind) { headsetBatteryGlyph(battery.kind) }
+    val fill = remember(battery.kind, level) { level?.let { headsetBatteryGlyph(battery.kind, it) } }
+    Column(
+        modifier.semantics { contentDescription = batteryDescription },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(GlanceModifier.width(glyphWidth + 16.dp).height(glyphHeight), contentAlignment = Alignment.Center) {
+            if (fill != null) {
+                Image(
+                    provider = ImageProvider(fill),
+                    contentDescription = null,
+                    alpha = .72f,
+                    colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                    modifier = GlanceModifier.width(glyphWidth).height(glyphHeight),
+                )
+            }
             Image(
-                provider = ImageProvider(batteryIcon(level)),
-                contentDescription = batteryDescription,
-                colorFilter = ColorFilter.tint(color),
-                modifier = GlanceModifier
-                    .width(if (comfortable) 24.dp else 20.dp)
-                    .height(if (comfortable) 17.dp else 14.dp),
-            )
-        } else {
-            Text(
-                "—",
-                modifier = GlanceModifier.semantics { contentDescription = batteryDescription },
-                style = TextStyle(color = color, fontSize = 12.sp),
-            )
-        }
-        if (battery.charging) {
-            Image(
-                provider = ImageProvider(R.drawable.bolt_24px),
+                provider = ImageProvider(outline),
                 contentDescription = null,
-                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
-                modifier = GlanceModifier.size(12.dp),
+                colorFilter = ColorFilter.tint(color),
+                modifier = GlanceModifier.width(glyphWidth).height(glyphHeight),
             )
+            if (level == null || battery.charging) {
+                Row(
+                    GlanceModifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (level == null) {
+                        Text("—", style = TextStyle(color = color, fontSize = 12.sp))
+                    }
+                    if (battery.charging) {
+                        Image(
+                            provider = ImageProvider(R.drawable.bolt_24px),
+                            contentDescription = null,
+                            colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                            modifier = GlanceModifier.size(14.dp),
+                        )
+                    }
+                }
+            }
         }
-        Spacer(GlanceModifier.width(2.dp))
+        Spacer(GlanceModifier.height(2.dp))
         Text(label, style = TextStyle(color = color, fontSize = if (comfortable) 12.sp else 11.sp))
     }
 }
 
-private fun batteryIcon(level: HeadsetWidgetBatteryLevel): Bitmap =
-    Bitmap.createBitmap(60, 42, Bitmap.Config.ARGB_8888).also { bitmap ->
-        val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-        }
-        canvas.drawRoundRect(2f, 9f, 53f, 33f, 4f, 4f, paint)
-        paint.style = Paint.Style.FILL
-        canvas.drawRect(54f, 16f, 59f, 26f, paint)
-        canvas.drawRect(6f, 13f, 6f + 43f * level.level / level.steps, 29f, paint)
-    }
-
 @Composable
-private fun MultipointStatus(
-    multipoint: HeadsetWidgetMultipoint,
-    connectionId: String,
-    showSourceNames: Boolean,
-    comfortable: Boolean,
-) {
+private fun MultipointStatus(multipoint: HeadsetWidgetMultipoint, connectionId: String, showSourceNames: Boolean) {
     val context = LocalContext.current
     val names = multipoint.connectedSources
+    val showNames = names.isNotEmpty() && showSourceNames
     val status = when {
         names.isEmpty() && multipoint.enabled == false -> context.getString(R.string.headset_widget_multipoint_off)
         names.isEmpty() -> context.getString(R.string.headset_widget_no_sources)
-        showSourceNames -> context.getString(R.string.headset_widget_connected_sources, names.joinToString(", "))
+        showNames -> names.joinToString(" · ")
         else -> context.resources.getQuantityString(R.plurals.headset_widget_source_count, names.size, names.size)
     }
+    val statusDescription = if (showNames) {
+        context.getString(R.string.headset_widget_connected_sources, names.joinToString(", "))
+    } else {
+        status
+    }
+    val color = GlanceTheme.colors.onSurfaceVariant
+    val primary = GlanceTheme.colors.primary
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            provider = ImageProvider(R.drawable.devices_other_24px),
+            contentDescription = null,
+            modifier = GlanceModifier.size(19.dp),
+            colorFilter = ColorFilter.tint(color),
+        )
+        Spacer(GlanceModifier.width(6.dp))
         Text(
             status,
-            modifier = GlanceModifier.defaultWeight(),
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 12.sp),
+            modifier = GlanceModifier.defaultWeight().semantics { contentDescription = statusDescription },
+            style = TextStyle(color = color, fontSize = 12.sp),
             maxLines = 2,
         )
         Spacer(GlanceModifier.width(4.dp))
-        val button = GlanceModifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        Button(
-            text = context.getString(R.string.headset_widget_manage),
-            onClick = actionStartActivity(HeadsetWidgetDestination.Multipoint(connectionId).toIntent(context)),
-            modifier = if (comfortable) button.height(48.dp) else button,
-            style = TextStyle(fontSize = 12.sp),
-            colors = ButtonDefaults.buttonColors(
-                GlanceTheme.colors.secondaryContainer,
-                GlanceTheme.colors.onSecondaryContainer,
-            ),
-        )
+        Row(
+            modifier = GlanceModifier.height(48.dp)
+                .clickable(actionStartActivity(HeadsetWidgetDestination.Multipoint(connectionId).toIntent(context)))
+                .padding(start = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                context.getString(R.string.headset_widget_manage),
+                style = TextStyle(color = primary, fontSize = 12.sp, fontWeight = FontWeight.Bold),
+            )
+            Image(
+                provider = ImageProvider(R.drawable.widget_manage_chevron),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(primary),
+                modifier = GlanceModifier.size(15.dp),
+            )
+        }
     }
 }
