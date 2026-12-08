@@ -249,12 +249,10 @@ private fun AmbientSoundMode(
     val context = LocalContext.current
     val selected = mode.id == connection.selectedMode
     val icon = soundModeIcon(mode.id)
-    val foreground = if (selected) GlanceTheme.colors.onPrimaryContainer else GlanceTheme.colors.onSurfaceVariant
-    val background = if (selected) {
-        modifier.cornerRadius(13.dp).background(GlanceTheme.colors.primaryContainer)
-    } else {
-        modifier
-    }
+    val foreground = if (selected) GlanceTheme.colors.onPrimary else GlanceTheme.colors.onSurfaceVariant
+    // The launcher can reuse RemoteViews; omitting the background would leave the old fill in place.
+    val background = modifier.cornerRadius(13.dp)
+        .background(if (selected) GlanceTheme.colors.primary else GlanceTheme.colors.surfaceVariant)
     val label = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> mode.label
         selected -> context.getString(R.string.headset_widget_mode_selected, mode.label)
