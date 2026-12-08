@@ -232,10 +232,11 @@ private fun AmbientSoundMode(
     mode: HeadsetWidgetMode,
     modifier: GlanceModifier,
 ) {
+    val context = LocalContext.current
     val selected = mode.id == connection.selectedMode
     val accessibleModifier = if (selected && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
         // Glance represents radio buttons with an icon and text on older Android versions.
-        val selectedLabel = LocalContext.current.getString(R.string.headset_widget_mode_selected, mode.label)
+        val selectedLabel = context.getString(R.string.headset_widget_mode_selected, mode.label)
         modifier.semantics { contentDescription = selectedLabel }
     } else {
         modifier
@@ -257,7 +258,11 @@ private fun AmbientSoundMode(
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
         ),
-        colors = RadioButtonDefaults.colors(GlanceTheme.colors.onPrimaryContainer, GlanceTheme.colors.onSurfaceVariant),
+        // Glance's radio tint does not accept resource-backed providers (system colors).
+        colors = RadioButtonDefaults.colors(
+            checkedColor = GlanceTheme.colors.onPrimaryContainer.getColor(context),
+            uncheckedColor = GlanceTheme.colors.onSurfaceVariant.getColor(context),
+        ),
         maxLines = 3,
     )
 }

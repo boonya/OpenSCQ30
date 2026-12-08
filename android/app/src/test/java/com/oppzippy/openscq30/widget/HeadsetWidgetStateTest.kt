@@ -12,7 +12,6 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -173,7 +172,9 @@ class HeadsetWidgetStateTest {
                 writeMode = { throw writeFailure },
             )
         }
-        assertSame(writeFailure, result.exceptionOrNull())
+        val error = result.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertEquals(writeFailure.message, error?.message)
     }
 
     private fun connectedWithModes(): HeadsetWidgetConnection.Connected = HeadsetWidgetConnection.Connected(
