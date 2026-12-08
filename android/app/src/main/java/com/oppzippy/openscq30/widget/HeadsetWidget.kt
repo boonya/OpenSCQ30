@@ -56,7 +56,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.oppzippy.openscq30.R
-import com.oppzippy.openscq30.features.preferences.Preferences
 import com.oppzippy.openscq30.features.soundcoredevice.service.DeviceService
 import com.oppzippy.openscq30.ui.theme.OpenSCQ30GlanceTheme
 import dagger.hilt.EntryPoint
@@ -68,7 +67,6 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 internal interface HeadsetWidgetEntryPoint {
     fun headsetWidgetController(): HeadsetWidgetController
-    fun preferences(): Preferences
 }
 
 class HeadsetWidget : GlanceAppWidget() {
@@ -78,13 +76,12 @@ class HeadsetWidget : GlanceAppWidget() {
         val entryPoint = EntryPointAccessors.fromApplication<HeadsetWidgetEntryPoint>(context)
         val controller = entryPoint.headsetWidgetController()
         controller.refreshPairedDevices()
-        val preferences = entryPoint.preferences()
 
         provideContent {
             val state by controller.state.collectAsState()
-            val dynamicColor by preferences.dynamicColorFlow.collectAsState()
+            val dynamicColor by controller.dynamicColorFlow.collectAsState()
             OpenSCQ30GlanceTheme(dynamicColor = dynamicColor) {
-                Scaffold(horizontalPadding = 8.dp) {
+                Scaffold(horizontalPadding = 12.dp) {
                     when (val connection = state.connection) {
                         is HeadsetWidgetConnection.Connected -> ConnectedHeadset(connection, state.notice)
                         else -> HeadsetConnectionButton(state)
@@ -164,37 +161,41 @@ private fun ConnectedHeadset(connection: HeadsetWidgetConnection.Connected, noti
     val fontScale = context.resources.configuration.fontScale
     val stackedModes = fontScale > 1.25f || modesNeedMoreWidth(context, size.width.value, connection.controls.modes)
     val showSourceNames = size.width >= 270.dp && fontScale <= 1.25f
+    val scroll = stackedModes || size.height < 126.dp
+    val comfortable = size.width >= 270.dp && size.height >= 178.dp && fontScale <= 1.15f && !scroll
+    val sectionGap = if (comfortable) 8.dp else 3.dp
     val content: @Composable () -> Unit = {
-        Column(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        val layout = if (scroll) GlanceModifier.fillMaxWidth() else GlanceModifier.fillMaxSize()
+        Column(layout.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val modeFailed = notice == HeadsetWidgetNotice.ModeFailed
             Text(
                 if (modeFailed) context.getString(R.string.headset_widget_mode_failed) else connection.name,
                 style = TextStyle(
                     color = if (modeFailed) GlanceTheme.colors.error else GlanceTheme.colors.onSurface,
-                    fontSize = 14.sp,
+                    fontSize = if (comfortable) 16.sp else 14.sp,
                     fontWeight = FontWeight.Medium,
                 ),
                 maxLines = if (modeFailed && stackedModes) 2 else 1,
             )
             if (connection.controls.modes.isNotEmpty()) {
-                Spacer(GlanceModifier.height(3.dp))
-                AmbientSoundModes(connection, stackedModes)
+                Spacer(GlanceModifier.height(sectionGap))
+                AmbientSoundModes(connection, stackedModes, comfortable)
             }
             if (connection.controls.batteries.isNotEmpty()) {
-                Spacer(GlanceModifier.height(3.dp))
+                Spacer(GlanceModifier.height(sectionGap))
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     connection.controls.batteries.forEach { battery ->
-                        BatteryIndicator(battery, GlanceModifier.defaultWeight())
+                        BatteryIndicator(battery, GlanceModifier.defaultWeight(), comfortable)
                     }
                 }
             }
             connection.controls.multipoint?.let { multipoint ->
-                Spacer(GlanceModifier.height(3.dp))
-                MultipointStatus(multipoint, connection.id, showSourceNames)
+                Spacer(GlanceModifier.height(sectionGap))
+                MultipointStatus(multipoint, connection.id, showSourceNames, comfortable)
             }
         }
     }
-    if (stackedModes || size.height < 126.dp) {
+    if (scroll) {
         LazyColumn(GlanceModifier.fillMaxSize()) { item { content() } }
     } else {
         content()
@@ -206,13 +207,13 @@ private fun modesNeedMoreWidth(context: Context, widthDp: Float, modes: List<Hea
     if (modes.size > 3) return true
     val metrics = context.resources.displayMetrics
     val paint = Paint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f, metrics) }
-    // Allow three lines, reserving horizontal room for the native radio glyph and widget padding.
-    val labelWidth = ((widthDp - 16) / modes.size - 36) * metrics.density
+    // Reserve room for widget padding, gaps between buttons, and the native radio glyph.
+    val labelWidth = ((widthDp - 24 - (modes.size - 1) * 4) / modes.size - 36) * metrics.density
     return modes.any { paint.measureText(it.label) > labelWidth * 2.7f }
 }
 
 @Composable
-private fun AmbientSoundModes(connection: HeadsetWidgetConnection.Connected, stacked: Boolean) {
+private fun AmbientSoundModes(connection: HeadsetWidgetConnection.Connected, stacked: Boolean, comfortable: Boolean) {
     val modes = connection.controls.modes
     val modifier = GlanceModifier.fillMaxWidth().selectableGroup()
     if (stacked) {
@@ -221,7 +222,11 @@ private fun AmbientSoundModes(connection: HeadsetWidgetConnection.Connected, sta
         }
     } else {
         Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            modes.forEach { mode -> AmbientSoundMode(connection, mode, GlanceModifier.defaultWeight()) }
+            modes.forEachIndexed { index, mode ->
+                if (index > 0) Spacer(GlanceModifier.width(4.dp))
+                val button = GlanceModifier.defaultWeight()
+                AmbientSoundMode(connection, mode, if (comfortable) button.height(48.dp) else button)
+            }
         }
     }
 }
@@ -268,7 +273,7 @@ private fun AmbientSoundMode(
 }
 
 @Composable
-private fun BatteryIndicator(battery: HeadsetWidgetBattery, modifier: GlanceModifier) {
+private fun BatteryIndicator(battery: HeadsetWidgetBattery, modifier: GlanceModifier, comfortable: Boolean) {
     val context = LocalContext.current
     val label = context.getString(
         when (battery.kind) {
@@ -296,7 +301,9 @@ private fun BatteryIndicator(battery: HeadsetWidgetBattery, modifier: GlanceModi
                 provider = ImageProvider(batteryIcon(level)),
                 contentDescription = batteryDescription,
                 colorFilter = ColorFilter.tint(color),
-                modifier = GlanceModifier.width(20.dp).height(14.dp),
+                modifier = GlanceModifier
+                    .width(if (comfortable) 24.dp else 20.dp)
+                    .height(if (comfortable) 17.dp else 14.dp),
             )
         } else {
             Text(
@@ -314,7 +321,7 @@ private fun BatteryIndicator(battery: HeadsetWidgetBattery, modifier: GlanceModi
             )
         }
         Spacer(GlanceModifier.width(2.dp))
-        Text(label, style = TextStyle(color = color, fontSize = 11.sp))
+        Text(label, style = TextStyle(color = color, fontSize = if (comfortable) 12.sp else 11.sp))
     }
 }
 
@@ -332,7 +339,12 @@ private fun batteryIcon(level: HeadsetWidgetBatteryLevel): Bitmap =
     }
 
 @Composable
-private fun MultipointStatus(multipoint: HeadsetWidgetMultipoint, connectionId: String, showSourceNames: Boolean) {
+private fun MultipointStatus(
+    multipoint: HeadsetWidgetMultipoint,
+    connectionId: String,
+    showSourceNames: Boolean,
+    comfortable: Boolean,
+) {
     val context = LocalContext.current
     val names = multipoint.connectedSources
     val status = when {
@@ -349,10 +361,11 @@ private fun MultipointStatus(multipoint: HeadsetWidgetMultipoint, connectionId: 
             maxLines = 2,
         )
         Spacer(GlanceModifier.width(4.dp))
+        val button = GlanceModifier.padding(horizontal = 10.dp, vertical = 6.dp)
         Button(
             text = context.getString(R.string.headset_widget_manage),
             onClick = actionStartActivity(HeadsetWidgetDestination.Multipoint(connectionId).toIntent(context)),
-            modifier = GlanceModifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = if (comfortable) button.height(48.dp) else button,
             style = TextStyle(fontSize = 12.sp),
             colors = ButtonDefaults.buttonColors(
                 GlanceTheme.colors.secondaryContainer,

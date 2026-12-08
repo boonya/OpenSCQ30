@@ -3,6 +3,7 @@ package com.oppzippy.openscq30.widget
 import android.content.Context
 import android.util.Log
 import androidx.glance.appwidget.updateAll
+import com.oppzippy.openscq30.features.preferences.Preferences
 import com.oppzippy.openscq30.features.soundcoredevice.service.ConnectionStatus
 import com.oppzippy.openscq30.features.soundcoredevice.service.DeviceConnectionManager
 import com.oppzippy.openscq30.lib.bindings.OpenScq30Exception
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,10 +33,12 @@ import kotlinx.coroutines.withContext
 internal class HeadsetWidgetController @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val session: OpenScq30Session,
+    preferences: Preferences,
 ) {
     private val scope = MainScope()
     private val mutableState = MutableStateFlow(HeadsetWidgetState())
     val state = mutableState.asStateFlow()
+    val dynamicColorFlow = preferences.dynamicColorFlow
 
     private var serviceStatus: StateFlow<ConnectionStatus>? = null
     private var serviceObserver: Job? = null
@@ -43,8 +47,8 @@ internal class HeadsetWidgetController @Inject constructor(
 
     init {
         scope.launch {
-            // Collect the initial state too, in case the service connected before this collector started.
-            state.collect { HeadsetWidget().updateAll(context) }
+            // Refresh even after the launcher-side Glance session has ended.
+            combine(state, dynamicColorFlow) { _, _ -> Unit }.collect { HeadsetWidget().updateAll(context) }
         }
     }
 
