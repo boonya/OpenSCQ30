@@ -4,10 +4,12 @@ import com.oppzippy.openscq30.lib.bindings.ConnectionStatusCallback
 import com.oppzippy.openscq30.lib.bindings.NotificationCallback
 import com.oppzippy.openscq30.lib.bindings.OpenScq30Device
 import com.oppzippy.openscq30.lib.wrapper.ConnectionStatus
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
 class DeviceConnectionManager(val device: OpenScq30Device) : AutoCloseable {
+    val connectionId: String = UUID.randomUUID().toString()
     val connectionStatusFlow = MutableStateFlow(ConnectionStatus.Connected)
 
     val watchForChangeNotification = MutableStateFlow(0)

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="headset_widget_name">Sound, devices &amp; battery</string>
+    <string name="headset_widget_description">Change ambient sound and see Bluetooth sources and battery levels.</string>
+    <string name="headset_widget_connect">Connect</string>
+    <string name="headset_widget_add_headphones">Add headphones</string>
+    <string name="headset_widget_connecting">Connecting…</string>
+    <string name="headset_widget_connection_failed">Could not connect headphones</string>
+    <string name="headset_widget_mode_failed">Could not change mode</string>
+    <string name="headset_widget_mode_selected">%1$s, selected</string>
+    <string name="headset_widget_manage">Manage</string>
+    <string name="headset_widget_multipoint_unavailable">Multipoint is no longer available for these headphones.</string>
+    <string name="headset_widget_multipoint_off">Multipoint is off</string>
+    <string name="headset_widget_no_sources">No sources connected</string>
+    <string name="headset_widget_connected_sources">Connected: %1$s</string>
+    <plurals name="headset_widget_source_count">
+        <item quantity="one">%d connected</item>
+        <item quantity="other">%d connected</item>
+    </plurals>
+    <string name="headset_widget_battery_left">Left</string>
+    <string name="headset_widget_battery_right">Right</string>
+    <string name="headset_widget_battery_case">Case</string>
+    <string name="headset_widget_battery_combined">Overall battery</string>
+    <string name="headset_widget_battery_level">%1$s: %2$d of %3$d battery levels</string>
+    <string name="headset_widget_battery_unavailable">%1$s: battery level unavailable</string>
+    <string name="headset_widget_battery_charging">%1$s, charging</string>
+</resources>

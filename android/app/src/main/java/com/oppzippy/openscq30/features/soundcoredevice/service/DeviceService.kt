@@ -25,6 +25,7 @@ import com.oppzippy.openscq30.lib.bindings.OpenScq30Exception
 import com.oppzippy.openscq30.lib.bindings.OpenScq30Session
 import com.oppzippy.openscq30.lib.bindings.SettingIdValuePair
 import com.oppzippy.openscq30.lib.wrapper.Value
+import com.oppzippy.openscq30.widget.HeadsetWidgetController
 import com.oppzippy.openscq30.widget.SettingWidget
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @AndroidEntryPoint
@@ -60,6 +62,7 @@ class DeviceService : LifecycleService() {
         const val ACTION_SEND_NOTIFICATION = "com.oppzippy.openscq30.broadcast.SendNotification"
         const val ACTION_SET_SETTING_VALUE = "com.oppzippy.openscq30.broadcast.SetSettingValue"
         const val ACTION_UPDATE_WIDGET = "com.oppzippy.openscq30.broadcast.UPDATE_WIDGET"
+        const val ACTION_CONNECT_FROM_HEADSET_WIDGET = "com.oppzippy.openscq30.widget.CONNECT"
 
         private val ACTIONS = listOf(
             ACTION_DISCONNECT,
@@ -88,6 +91,9 @@ class DeviceService : LifecycleService() {
 
     @Inject
     lateinit var featuredSettingSlotDao: FeaturedSettingSlotDao
+
+    @Inject
+    internal lateinit var headsetWidgetController: HeadsetWidgetController
 
     val connectionStatusFlow: MutableStateFlow<ConnectionStatus> =
         MutableStateFlow(ConnectionStatus.AwaitingConnection)
@@ -191,6 +197,7 @@ class DeviceService : LifecycleService() {
     override fun onCreate() {
         super.onCreate()
         _isRunning.value = true
+        headsetWidgetController.observeService(connectionStatusFlow)
 
         lifecycleScope.launch { quickPresetNames.collectLatest { sendNotification() } }
         lifecycleScope.launch { featuredSettingIds.collectLatest { sendNotification() } }
@@ -208,10 +215,22 @@ class DeviceService : LifecycleService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
 
-        val notification = buildNotification()
-        startForeground(NOTIFICATION_ID, notification)
+        val fromHeadsetWidget = intent?.action == ACTION_CONNECT_FROM_HEADSET_WIDGET
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification())
+        } catch (ex: RuntimeException) {
+            if (!fromHeadsetWidget) throw ex
+            Log.w(TAG, "Could not start the connection from the headset widget", ex)
+            headsetWidgetController.connectionFailed()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
 
         intent?.getStringExtra(INTENT_EXTRA_MAC_ADDRESS)?.let { macAddress ->
+            if (fromHeadsetWidget) {
+                connectFromHeadsetWidget(macAddress)
+                return@let
+            }
             lifecycleScope.launch {
                 try {
                     val device = session.connectWithBackends(
@@ -270,7 +289,36 @@ class DeviceService : LifecycleService() {
             }
         }
 
-        return START_REDELIVER_INTENT
+        return if (fromHeadsetWidget) START_NOT_STICKY else START_REDELIVER_INTENT
+    }
+
+    private fun connectFromHeadsetWidget(macAddress: String) {
+        // A stale widget tap must not replace a current or in-progress connection.
+        val connecting = ConnectionStatus.Connecting(macAddress)
+        if (!connectionStatusFlow.compareAndSet(ConnectionStatus.AwaitingConnection, connecting)) return
+        lifecycleScope.launch {
+            val device = try {
+                withTimeoutOrNull(20_000) {
+                    val pairedDevices = session.pairedDevices()
+                    headsetWidgetController.setPairedDevices(pairedDevices)
+                    // The saved set can change while the launcher still holds the old PendingIntent.
+                    if (pairedDevices.singleOrNull()?.macAddress != macAddress) return@withTimeoutOrNull null
+                    session.connectWithBackends(connectionBackends(applicationContext, lifecycleScope), macAddress)
+                }
+            } catch (ex: OpenScq30Exception) {
+                Log.w(TAG, "Could not connect from the headset widget", ex)
+                null
+            } catch (ex: SecurityException) {
+                Log.w(TAG, "Missing permission to connect from the headset widget", ex)
+                null
+            }
+            if (device == null) {
+                connectionStatusFlow.value = ConnectionStatus.Disconnected
+                headsetWidgetController.connectionFailed()
+            } else {
+                connectionStatusFlow.value = ConnectionStatus.Connected(DeviceConnectionManager(device))
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -284,6 +332,7 @@ class DeviceService : LifecycleService() {
                 it.deviceManager.close()
             }
         }
+        headsetWidgetController.stopObservingService(connectionStatusFlow)
         MainScope().launch {
             SettingWidget().updateAllConnectionStatus(applicationContext, session, ConnectionStatus.Disconnected)
         }

@@ -19,6 +19,7 @@ import com.oppzippy.openscq30.lib.bindings.OpenScq30Session
 import com.oppzippy.openscq30.lib.wrapper.ConnectionDescriptor
 import com.oppzippy.openscq30.lib.wrapper.PairedDevice
 import com.oppzippy.openscq30.ui.utils.ToastHandler
+import com.oppzippy.openscq30.widget.HeadsetWidgetController
 import com.oppzippy.openscq30.widget.SettingWidget
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -28,10 +29,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @HiltViewModel
-class DeviceSelectionViewModel @Inject constructor(
+internal class DeviceSelectionViewModel @Inject constructor(
     private val application: Application,
     private val session: OpenScq30Session,
     private val toastHandler: ToastHandler,
+    private val headsetWidgetController: HeadsetWidgetController,
 ) : AndroidViewModel(application) {
     companion object {
         const val TAG = "DeviceSelectionViewModel"
@@ -47,7 +49,9 @@ class DeviceSelectionViewModel @Inject constructor(
             val widget = SettingWidget()
             // TODO instead make this a global event of some sort that can be subscribed to
             pairedDevices.collectLatest {
-                widget.updatePairedDevices(application, session.pairedDevices())
+                val devices = session.pairedDevices()
+                headsetWidgetController.setPairedDevices(devices)
+                widget.updatePairedDevices(application, devices)
             }
         }
     }

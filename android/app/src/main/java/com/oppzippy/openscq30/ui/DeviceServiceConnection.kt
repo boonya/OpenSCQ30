@@ -48,6 +48,10 @@ class DeviceServiceConnection : ServiceConnection {
     }
 
     override fun onServiceDisconnected(name: ComponentName?) {
+        clearBinding()
+    }
+
+    fun clearBinding() {
         serviceConnectionScope?.cancel()
         serviceConnectionScope = null
         this.service = null
