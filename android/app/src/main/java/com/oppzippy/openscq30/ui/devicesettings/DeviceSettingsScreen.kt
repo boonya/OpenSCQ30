@@ -12,6 +12,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -39,12 +40,16 @@ import com.oppzippy.openscq30.ui.devicesettings.screens.QuickPresetsScreen
 import com.oppzippy.openscq30.ui.devicesettings.screens.SettingCategoryScreen
 import com.oppzippy.openscq30.ui.devicesettings.screens.StatusNotificationScreen
 import com.oppzippy.openscq30.ui.utils.Loading
+import com.oppzippy.openscq30.widget.HeadsetWidgetDestination
+import com.oppzippy.openscq30.widget.MULTIPOINT_CATEGORY
 import kotlinx.coroutines.flow.Flow
 
 @Composable
-fun DeviceSettingsScreen(
+internal fun DeviceSettingsScreen(
     onBack: () -> Unit = {},
     connectionStatus: ConnectionStatus,
+    multipointRequest: HeadsetWidgetDestination.Multipoint?,
+    onMultipointRequestHandled: (HeadsetWidgetDestination.Multipoint) -> Unit,
     setSettingValues: (settingValues: List<Pair<String, Value>>) -> Unit,
     allSettingsFlow: Flow<List<Pair<String, Setting>>>,
     categoryIdsFlow: Flow<List<String>>,
@@ -66,6 +71,8 @@ fun DeviceSettingsScreen(
         is ConnectionStatus.Connected -> {
             DeviceSettingsNavigationScreen(
                 connectionStatus = connectionStatus,
+                multipointRequest = multipointRequest,
+                onMultipointRequestHandled = onMultipointRequestHandled,
                 onBack = onBack,
                 setSettingValues = setSettingValues,
                 allSettingsFlow = allSettingsFlow,
@@ -98,6 +105,8 @@ fun DeviceSettingsScreen(
 @Composable
 private fun DeviceSettingsNavigationScreen(
     connectionStatus: ConnectionStatus.Connected,
+    multipointRequest: HeadsetWidgetDestination.Multipoint?,
+    onMultipointRequestHandled: (HeadsetWidgetDestination.Multipoint) -> Unit,
     onBack: () -> Unit = {},
     setSettingValues: (settingValues: List<Pair<String, Value>>) -> Unit,
     categoryIdsFlow: Flow<List<String>>,
@@ -131,6 +140,16 @@ private fun DeviceSettingsNavigationScreen(
     }
 
     val navController = rememberNavController()
+    LaunchedEffect(multipointRequest, connectionStatus, categoryIds) {
+        val request = multipointRequest ?: return@LaunchedEffect
+        if (request.connectionId == connectionStatus.deviceManager.connectionId && MULTIPOINT_CATEGORY in categoryIds) {
+            navController.navigate(Screen.SettingsCategory(MULTIPOINT_CATEGORY)) {
+                popUpTo(Screen.ScreenSelection)
+                launchSingleTop = true
+            }
+            onMultipointRequestHandled(request)
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(

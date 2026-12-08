@@ -1,5 +1,6 @@
 package com.oppzippy.openscq30.ui
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -27,9 +29,16 @@ import com.oppzippy.openscq30.ui.deviceselection.DeviceSelectionScreen
 import com.oppzippy.openscq30.ui.devicesettings.DeviceSettingsScreen
 import com.oppzippy.openscq30.ui.theme.OpenSCQ30Theme
 import com.oppzippy.openscq30.ui.utils.Loading
+import com.oppzippy.openscq30.widget.HeadsetWidgetDestination
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
-fun OpenSCQ30Root(viewModel: OpenSCQ30RootViewModel = hiltViewModel()) {
+internal fun OpenSCQ30Root(
+    widgetDestinations: StateFlow<HeadsetWidgetDestination?>,
+    isCurrentConnection: (String) -> Boolean,
+    onWidgetDestinationHandled: (HeadsetWidgetDestination) -> Unit,
+    viewModel: OpenSCQ30RootViewModel = hiltViewModel(),
+) {
     viewModel.toastHandler.Show()
     OpenSCQ30Theme(
         darkTheme = prefersDarkTheme(),
@@ -48,9 +57,26 @@ fun OpenSCQ30Root(viewModel: OpenSCQ30RootViewModel = hiltViewModel()) {
                 }
 
                 val connectionStatus by viewModel.connectionStatusFlow.collectAsState()
-
+                val widgetDestination by widgetDestinations.collectAsState()
+                val multipointRequest = widgetDestination as? HeadsetWidgetDestination.Multipoint
+                val selectionRequest = widgetDestination.takeUnless { it is HeadsetWidgetDestination.Multipoint }
                 val isConnected =
                     connectionStatus is ConnectionStatus.Connected || connectionStatus is ConnectionStatus.Connecting
+                LaunchedEffect(widgetDestination, connectionStatus) {
+                    val request = widgetDestination ?: return@LaunchedEffect
+                    if (request is HeadsetWidgetDestination.Multipoint) {
+                        if (!isCurrentConnection(request.connectionId)) {
+                            viewModel.toastHandler.add(
+                                R.string.headset_widget_multipoint_unavailable,
+                                Toast.LENGTH_SHORT,
+                            )
+                            onWidgetDestinationHandled(request)
+                        }
+                    } else if (isConnected) {
+                        // A selection shortcut never disconnects headphones that connected in the meantime.
+                        onWidgetDestinationHandled(request)
+                    }
+                }
                 BackHandler(enabled = isConnected) {
                     viewModel.stopDeviceService()
                 }
@@ -71,6 +97,8 @@ fun OpenSCQ30Root(viewModel: OpenSCQ30RootViewModel = hiltViewModel()) {
                         if (deviceSettings != null) {
                             DeviceSettingsScreen(
                                 connectionStatus = connectionStatus,
+                                multipointRequest = multipointRequest,
+                                onMultipointRequestHandled = onWidgetDestinationHandled,
                                 onBack = { viewModel.stopDeviceService() },
                                 setSettingValues = { deviceSettings.setSettingValues(it) },
                                 allSettingsFlow = deviceSettings.allSettingsFlow,
@@ -101,6 +129,8 @@ fun OpenSCQ30Root(viewModel: OpenSCQ30RootViewModel = hiltViewModel()) {
                     } else {
                         DeviceSelectionScreen(
                             onDeviceSelected = { viewModel.selectDevice(it.macAddress) },
+                            widgetDestination = if (isConnected) null else selectionRequest,
+                            onWidgetDestinationHandled = onWidgetDestinationHandled,
                         )
                     }
                 }

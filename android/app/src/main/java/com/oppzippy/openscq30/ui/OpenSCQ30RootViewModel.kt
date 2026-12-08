@@ -52,6 +52,7 @@ class OpenSCQ30RootViewModel @Inject constructor(
     val toastHandler: ToastHandler = ToastHandler(),
 ) : AndroidViewModel(application) {
     private val deviceServiceConnection = DeviceServiceConnection()
+    private var isDeviceServiceBound = false
     val connectionStatusFlow = deviceServiceConnection.connectionStatusFlow.asStateFlow()
 
     var deviceSettingsManager = MutableStateFlow<DeviceSettingsManager?>(null)
@@ -66,6 +67,8 @@ class OpenSCQ30RootViewModel @Inject constructor(
             DeviceService.isRunning.collectLatest { isRunning ->
                 if (isRunning) {
                     bindDeviceService()
+                } else {
+                    unbindDeviceService()
                 }
             }
         }
@@ -98,20 +101,31 @@ class OpenSCQ30RootViewModel @Inject constructor(
     }
 
     private fun bindDeviceService() {
+        if (isDeviceServiceBound) return
         try {
-            application.bindService(
+            isDeviceServiceBound = application.bindService(
                 intentFactory(application, DeviceService::class.java),
                 deviceServiceConnection,
                 0,
             )
+            // bindService can register a ServiceConnection even if the service is not running yet.
+            if (!isDeviceServiceBound) application.unbindService(deviceServiceConnection)
         } catch (ex: SecurityException) {
             Log.e(TAG, "failed to bind service", ex)
-            stopDeviceService()
         }
     }
 
+    private fun unbindDeviceService() {
+        if (!isDeviceServiceBound) return
+        application.unbindService(deviceServiceConnection)
+        isDeviceServiceBound = false
+        deviceServiceConnection.clearBinding()
+    }
+
     override fun onCleared() {
-        stopDeviceService()
+        // The foreground service owns the connection, including when a widget opened this activity.
+        unbindDeviceService()
+        super.onCleared()
     }
 
     fun stopDeviceService() {

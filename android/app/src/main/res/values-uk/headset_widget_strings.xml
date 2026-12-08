@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="headset_widget_name">Звук, пристрої та заряд</string>
+    <string name="headset_widget_description">Перемикайте режим звуку й переглядайте Bluetooth-джерела та заряд.</string>
+    <string name="headset_widget_connect">Підключити</string>
+    <string name="headset_widget_add_headphones">Додати навушники</string>
+    <string name="headset_widget_connecting">Підключення…</string>
+    <string name="headset_widget_connection_failed">Не вдалося підключити навушники</string>
+    <string name="headset_widget_mode_failed">Не вдалося змінити режим</string>
+    <string name="headset_widget_mode_selected">%1$s, вибрано</string>
+    <string name="headset_widget_mode_not_selected">%1$s, не вибрано</string>
+    <string name="headset_widget_manage">Керувати</string>
+    <string name="headset_widget_multipoint_unavailable">Multipoint більше недоступний для цих навушників.</string>
+    <string name="headset_widget_multipoint_off">Multipoint вимкнено</string>
+    <string name="headset_widget_no_sources">Немає підключених джерел</string>
+    <string name="headset_widget_connected_sources">Підключено: %1$s</string>
+    <plurals name="headset_widget_source_count">
+        <item quantity="one">%d підключено</item>
+        <item quantity="few">%d підключено</item>
+        <item quantity="many">%d підключено</item>
+        <item quantity="other">%d підключено</item>
+    </plurals>
+    <string name="headset_widget_battery_left">Лівий</string>
+    <string name="headset_widget_battery_right">Правий</string>
+    <string name="headset_widget_battery_case">Кейс</string>
+    <string name="headset_widget_battery_combined">Загальний заряд</string>
+    <string name="headset_widget_battery_level">%1$s: рівень заряду %2$d із %3$d</string>
+    <string name="headset_widget_battery_unavailable">%1$s: рівень заряду недоступний</string>
+    <string name="headset_widget_battery_charging">%1$s, заряджається</string>
+</resources>

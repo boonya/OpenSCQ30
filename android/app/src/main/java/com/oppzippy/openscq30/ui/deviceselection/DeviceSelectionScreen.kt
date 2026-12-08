@@ -33,11 +33,14 @@ import com.oppzippy.openscq30.ui.deviceselection.screens.SelectDeviceForPairingS
 import com.oppzippy.openscq30.ui.deviceselection.screens.SelectModelForPairingScreen
 import com.oppzippy.openscq30.ui.settings.SettingsPage
 import com.oppzippy.openscq30.ui.utils.PermissionCheck
+import com.oppzippy.openscq30.widget.HeadsetWidgetDestination
 import kotlinx.serialization.Serializable
 
 @Composable
-fun DeviceSelectionScreen(
+internal fun DeviceSelectionScreen(
     onDeviceSelected: (device: PairedDevice) -> Unit,
+    widgetDestination: HeadsetWidgetDestination?,
+    onWidgetDestinationHandled: (HeadsetWidgetDestination) -> Unit,
     viewModel: DeviceSelectionViewModel = hiltViewModel(),
 ) {
     val bluetoothPermission = if (Build.VERSION.SDK_INT >= 31) {
@@ -61,10 +64,22 @@ fun DeviceSelectionScreen(
                 prompt = stringResource(R.string.location_permission_is_required),
                 onPermissionGranted = { viewModel.refreshPairedDevices() },
             ) {
-                DeviceSelectionContent(navController, viewModel, onDeviceSelected)
+                DeviceSelectionContent(
+                    navController,
+                    viewModel,
+                    onDeviceSelected,
+                    widgetDestination,
+                    onWidgetDestinationHandled,
+                )
             }
         } else {
-            DeviceSelectionContent(navController, viewModel, onDeviceSelected)
+            DeviceSelectionContent(
+                navController,
+                viewModel,
+                onDeviceSelected,
+                widgetDestination,
+                onWidgetDestinationHandled,
+            )
         }
     }
 }
@@ -74,7 +89,24 @@ private fun DeviceSelectionContent(
     navController: NavHostController,
     viewModel: DeviceSelectionViewModel,
     onDeviceSelected: (device: PairedDevice) -> Unit,
+    widgetDestination: HeadsetWidgetDestination?,
+    onWidgetDestinationHandled: (HeadsetWidgetDestination) -> Unit,
 ) {
+    LaunchedEffect(widgetDestination) {
+        val destination = widgetDestination ?: return@LaunchedEffect
+        when (destination) {
+            HeadsetWidgetDestination.AddHeadphones -> navController.navigate(Screen.SelectModelForPairing) {
+                popUpTo(Screen.Connect)
+                launchSingleTop = true
+            }
+
+            HeadsetWidgetDestination.ChooseHeadphones -> navController.popBackStack<Screen.Connect>(false)
+
+            else -> return@LaunchedEffect
+        }
+        onWidgetDestinationHandled(destination)
+    }
+
     NavHost(
         navController = navController,
         startDestination = Screen.Connect,
